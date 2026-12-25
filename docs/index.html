@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>jp-access-parser · 交通案内を読み解く</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f4;color:#122e36;font:16px/1.6 system-ui,sans-serif}main{max-width:920px;margin:auto;padding:clamp(15px,4vw,52px)}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font:bold 14px monospace;color:#03675f}header b{padding:8px;background:#07685e;color:white;border-radius:7px}header small{margin-left:auto}h1{font-size:clamp(25px,5vw,38px);letter-spacing:-.04em;margin:34px 0 10px}p{margin:8px 0 24px;color:#526368}section{background:white;border:1px solid #d6e0dc;border-radius:16px;padding:clamp(13px,3vw,28px)}form,#mount>div{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label,#mount{flex:1 1 155px;font-size:13px;font-weight:bold;color:#486169}#mount{flex-basis:100%}label:has(textarea){flex-basis:100%}button,input,select,textarea{font:16px/1.4 system-ui;color:#132c33;min-height:46px;padding:10px;border:1px solid #afc3c1;border-radius:8px;background:#fff;min-width:0;max-width:100%}input,textarea,label select{width:100%;display:block;margin-top:6px}select{flex:1 1 140px}button{background:#07685e;color:white;font-weight:bold;cursor:pointer;padding-inline:22px;border:none}button:hover{background:#04534d}#rows{margin:20px 0}article{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;padding:12px 0;border-bottom:1px solid #e1eae7}article span{font-size:14px;color:#506467}article strong{margin-left:auto;color:#007369}summary{cursor:pointer;color:#426063}pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f5;padding:18px;border-radius:9px;font:13px/1.6 monospace;max-height:360px}footer{margin:22px 0;font-size:13px}ul{padding:0;margin:0;width:100%;max-height:210px;overflow:auto}li{cursor:pointer;list-style:none;padding:8px}li[aria-selected=true],li:hover{background:#d6f4ee}svg{display:block;width:100%;background:#f7faf9;border-radius:12px;margin-top:20px}#error{color:#aa3a25}
+</style>
+<main><header><b>03</b> jp-access-parser <small>OFFLINE  /  NO API KEY</small></header><h1>交通案内を読み解く</h1><p>駅や路線、移動手段ごとの分数を取り出します。読み取れなかった部分は JSON の unparsed で確認できます。</p><section><form><label>アクセス文<textarea id="q" rows="4">JR大阪環状線「天王寺」駅 徒歩約１２分
+南海高野線 新今宮駅 バス8分 下車徒歩3分</textarea></label><button>実行する</button></form><div id="error" role="alert"></div><div id="graphic"></div><div id="rows" aria-live="polite"></div><details><summary>JSON を見る</summary><pre id="result"></pre></details></section>
+<footer>MIT License<details><summary>出典・利用条件</summary><pre>MIT License. No third-party data included. 外部データの同梱はありません。
+</pre></details></footer></main>
+<script>
+'use strict';
+(()=>{
+const defaults = {
+    徒歩: 'walk',
+    歩き: 'walk',
+    歩: 'walk',
+    停歩: 'walk',
+    バス: 'bus',
+    車: 'car',
+    自動車: 'car',
+    自転車: 'bicycle',
+    タクシー: 'taxi',
+};
+function splitName(text) {
+    const quoted = text.match(/^(.*?)[「『"【](.+?)[」』"】]$/u);
+    const parts = quoted ??
+        text.match(/^(.+?(?:線|鉄道|電鉄|メトロ|JR|新幹線))\s*(.+)$/iu) ??
+        text.match(/^(.+?)\s+(\S+)$/u);
+    return parts
+        ? { station: parts[2].trim(), line: parts[1].trim() || null }
+        : { station: text.trim(), line: null };
+}
+function parseAccess(input, options = {}) {
+    const modes = { ...defaults, ...options.modes };
+    const tokens = Object.keys(modes)
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length)
+        .map((t) => t.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))
+        .join('|');
+    const leg = new RegExp('(' +
+        tokens +
+        ')\\s*(?:で|にて)?\\s*(約)?\\s*(\\d+)\\s*(?:分?\\s*[-〜~–]\\s*(\\d+))?\\s*分', 'gu');
+    const result = [];
+    for (const chunk of input.split(/[\n\r;；]+|[／/、,。]\s*(?=[^／/、,。\n]{1,70}駅)/u)) {
+        const raw = chunk.trim();
+        if (!raw)
+            continue;
+        const text = raw.normalize('NFKC');
+        const m = text.match(/^(.+?)駅(?=\s|より|から|徒歩|歩|バス|車|タクシー|自転車|$|[、,・:/])/u);
+        const prefix = m?.[1].trim() ?? '';
+        const named = prefix
+            ? (options.splitName?.(prefix) ?? splitName(prefix))
+            : null;
+        const rest = text.slice(m?.[0].length ?? 0);
+        const legs = [], unparsed = [];
+        function note(value) {
+            const v = value
+                .replace(/^(?:より|から)?[\s・/、,:]*/u, '')
+                .replace(/[\s・/、,:]+$/u, '');
+            if (v)
+                unparsed.push(v);
+        }
+        let start = 0;
+        for (const hit of rest.matchAll(leg)) {
+            note(rest.slice(start, hit.index));
+            const minutes = Number(hit[3]), maxMinutes = Number(hit[4] ?? hit[3]);
+            if (!Number.isSafeInteger(maxMinutes) || maxMinutes < minutes)
+                unparsed.push(hit[0]);
+            else
+                legs.push({
+                    mode: modes[hit[1]],
+                    minutes,
+                    maxMinutes,
+                    approximate: !!hit[2],
+                    raw: hit[0],
+                });
+            start = hit.index + hit[0].length;
+        }
+        note(rest.slice(start));
+        result.push({
+            raw,
+            station: named?.station ?? null,
+            line: named?.line ?? null,
+            legs,
+            unparsed,
+        });
+    }
+    return result;
+}
+
+const el=id=>document.getElementById(id),val=id=>el(id).value.trim(),num=id=>val(id)===''?NaN:Number(val(id))
+const row=s=>[s.name,s.prefecture+' · '+s.lines.map(l=>l.name).join(' / '),s.roman||'']
+let widget
+function show(rows,data){
+el('rows').replaceChildren()
+if(!rows.length)el('rows').textContent='該当する候補がありません'
+for(const values of rows){
+const entry=document.createElement('article')
+values.forEach((value,i)=>{const part=document.createElement(['b','span','strong'][i]);part.textContent=value;entry.append(part)})
+el('rows').append(entry)}
+el('result').textContent=JSON.stringify(data,null,2)}
+function run(e){
+e?.preventDefault()
+el('error').textContent=''
+try{const parsed=parseAccess(val("q"));show(parsed.map(x=>[x.station||'未指定',x.line||'',x.legs.map(l=>l.raw).join(' → ')]),parsed)}
+catch(error){el('rows').replaceChildren();el('graphic').replaceChildren();el('result').textContent='';el('error').textContent=error.message}
+}
+document.querySelector('form').onsubmit=run
+run()
+})()
+</script></html>
