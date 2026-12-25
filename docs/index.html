@@ -26,7 +26,8 @@ const defaults = {
 function splitName(text) {
     const quoted = text.match(/^(.*?)[「『"【](.+?)[」』"】]$/u);
     const parts = quoted ??
-        text.match(/^(.+?(?:線|鉄道|電鉄|メトロ|JR|新幹線))\s*(.+)$/iu) ??
+        text.match(/^(.+?(?:線|鉄道|電鉄|メトロ|新幹線))\s*(.+)$/iu) ??
+        text.match(/^(JR)\s+(.+)$/iu) ??
         text.match(/^(.+?)\s+(\S+)$/u);
     return parts
         ? { station: parts[2].trim(), line: parts[1].trim() || null }
@@ -47,7 +48,8 @@ function parseAccess(input, options = {}) {
         const raw = chunk.trim();
         if (!raw)
             continue;
-        const text = raw.normalize('NFKC');
+        // Normalize both 「渋谷駅」 and 「渋谷」駅, preserving the original in raw.
+        const text = raw.normalize('NFKC').replace(/駅([」』"】])(?!駅)/gu, '$1駅');
         const m = text.match(/^(.+?)駅(?=\s|より|から|徒歩|歩|バス|車|タクシー|自転車|$|[、,・:/])/u);
         const prefix = m?.[1].trim() ?? '';
         const named = prefix
