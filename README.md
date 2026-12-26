@@ -1,8 +1,12 @@
 # jp-access-parser
 
+Turn Japanese directions into separate routes, stations and timed legs for search or comparison. Works offline in TypeScript with no API key or runtime dependencies.
+
 [日本語](README.ja.md) · [Demo](docs/index.html) · [Example](example/main.ts) · [Data](NOTICE.md)
 
-Parse Japanese station access descriptions into travel legs. TypeScript, offline, no runtime dependencies or API keys.
+## Example · Separate the bus ride from the walk in a property listing
+
+Parse バス8分 下車徒歩3分 to get an eight-minute bus ride and a three-minute walk.
 
 ## Quick start
 
@@ -12,14 +16,34 @@ Open docs/index.html directly in a browser. For a local install, run npm ci and 
 npm install /path/to/jp-access-parser-0.1.0.tgz
 ```
 
+Keep each leg in the listing so a bus ride and a walk are displayed separately. The word 下車 remains in `unparsed`, so keep `route.raw` available for review.
+
 ```ts
 import { parseAccess } from 'jp-access-parser';
 
-console.log(
-  parseAccess(
-    'JR大阪環状線「天王寺」駅 徒歩約１２分／南海高野線 新今宮駅 バス8分 下車徒歩3分',
-  ),
-);
+const directions = 'JR大阪環状線「天王寺」駅 徒歩約１２分／南海高野線 新今宮駅 バス8分 下車徒歩3分';
+const routes = parseAccess(directions);
+const labels = routes.map(route => {
+  if (!route.station || !route.legs.length) return route.raw;
+  return route.station + '駅 ' + route.legs.map(leg => leg.raw).join(' → ');
+});
+console.log(labels.join(' / ')); // => 天王寺駅 徒歩約12分 / 新今宮駅 バス8分 → 徒歩3分
+```
+
+## Read each leg of a route
+
+Each route returned by `parseAccess` has an ordered `legs` array. Read `mode` (walk, bus, car, bicycle or taxi), `minutes` and `maxMinutes` for the lower and upper bounds, and `approximate` for qualifiers such as 約.
+
+`station` and `line` can be null. If `unparsed` contains text, check the original `raw` description before adding up the minutes.
+
+Save the following block as `example.mts` in your app and run `node example.mts` with Node.js 22.18 or later. The last comment shows the expected output.
+
+```ts
+import { parseAccess } from 'jp-access-parser';
+
+const [route] = parseAccess('新今宮駅 バス8分 下車徒歩3分');
+const legs = route.legs.map(leg => leg.mode + ':' + leg.minutes);
+console.log(legs.join(',')); // => bus:8,walk:3
 ```
 
 ## Options

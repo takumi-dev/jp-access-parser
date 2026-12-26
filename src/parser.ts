@@ -34,7 +34,8 @@ function splitName(text: string) {
   const quoted = text.match(/^(.*?)[「『"【](.+?)[」』"】]$/u);
   const parts =
     quoted ??
-    text.match(/^(.+?(?:線|鉄道|電鉄|メトロ|新幹線))\s*(.+)$/iu) ??
+    text.match(/^(.+?線)\s*(.+)$/iu) ??
+    text.match(/^(.+?(?:鉄道|電鉄|メトロ))\s*(.+)$/iu) ??
     text.match(/^(JR)\s+(.+)$/iu) ??
     text.match(/^(.+?)\s+(\S+)$/u);
   return parts
@@ -57,17 +58,20 @@ export function parseAccess(
       ')\\s*(?:で|にて)?\\s*(約)?\\s*(\\d+)\\s*(?:分?\\s*[-〜~–]\\s*(\\d+))?\\s*分',
     'gu',
   );
+  // A stop like 「駅前通り」 belongs to the bus leg, not a new route.
+  const afterStation = String.raw`(?=\s|より|から|(?:東|西|南|北|中央)口|${tokens}|$|[、,・:/])`;
+  const stationPrefix = new RegExp('^(.+?)駅' + afterStation, 'u');
+  const separator = new RegExp(
+    String.raw`[\n\r;；]+|[／/、,，。]\s*(?=[^／/、,，。\n\r;；]{1,70}駅[」』"】]?${afterStation})`,
+    'u',
+  );
   const result: Access[] = [];
-  for (const chunk of input.split(
-    /[\n\r;；]+|[／/、,。]\s*(?=[^／/、,。\n]{1,70}駅)/u,
-  )) {
+  for (const chunk of input.split(separator)) {
     const raw = chunk.trim();
     if (!raw) continue;
     // Normalize both 「渋谷駅」 and 「渋谷」駅, preserving the original in raw.
     const text = raw.normalize('NFKC').replace(/駅([」』"】])(?!駅)/gu, '$1駅');
-    const m = text.match(
-      /^(.+?)駅(?=\s|より|から|徒歩|歩|バス|車|タクシー|自転車|$|[、,・:/])/u,
-    );
+    const m = text.match(stationPrefix);
     const prefix = m?.[1].trim() ?? '';
     const named = prefix
       ? (options.splitName?.(prefix) ?? splitName(prefix))
