@@ -8,6 +8,10 @@ Turn Japanese directions into separate routes, stations and timed legs for searc
 
 Parse バス8分 下車徒歩3分 to get an eight-minute bus ride and a three-minute walk.
 
+Check the duration of each walking or bus leg. Select **スマホ幅の要約を見る** for a narrow preview of up to three results. Switch back for all fields.
+
+<img src="docs/views/compact.svg" width="360" alt="交通アクセス · jp-access-parser">
+
 ## Quick start
 
 Open docs/index.html directly in a browser. For a local install, run npm ci and npm pack in the repository, then install the archive from your application.
