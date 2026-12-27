@@ -6,7 +6,7 @@
 
 [デモ](../docs/index.html) を保存してブラウザで開くと、インストールせずに操作を確認できます。
 
-空のフォルダに [main.ts](main.ts) をコピーし、Node.js 24で次のコマンドを実行します。`/path/to/` は [日本語ガイド](../README.ja.md) の手順で作ったtgzファイルの保存先に置き換えてください。
+空のフォルダに [main.ts](main.ts) をコピーし、Node.js 24で次のコマンドを実行します。`/path/to/` は [日本語ガイド](../README.md) の手順で作ったtgzファイルの保存先に置き換えてください。
 
 ```sh
 npm init -y
@@ -21,4 +21,4 @@ Turn Japanese directions into separate routes, stations and timed legs for searc
 
 Split a listing’s directions into a walk from Tennoji and a bus ride followed by a walk from Shin-Imamiya.
 
-Copy [main.ts](main.ts) into an empty folder and run the commands above with Node.js 24. Replace `/path/to/` with the directory containing the package built in the [installation guide](../README.md).
+Copy [main.ts](main.ts) into an empty folder and run the commands above with Node.js 24. Replace `/path/to/` with the directory containing the package built in the [installation guide](../README.en.md).

@@ -28,7 +28,7 @@
     "docs/views",
     "dist",
     "NOTICE.md",
-    "README.ja.md",
+    "README.en.md",
     "LICENSE"
   ],
   "scripts": {
@@ -36,5 +36,17 @@
     "test": "npm run build && node --test test/*.test.mjs && tsc --noEmit --strict --target es2022 --module nodenext example/main.ts",
     "demo": "npm run build && node tool/demo.mjs",
     "prepack": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/takumi-dev/jp-access-parser.git"
+  },
+  "homepage": "https://github.com/takumi-dev/jp-access-parser#readme",
+  "bugs": {
+    "url": "https://github.com/takumi-dev/jp-access-parser/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

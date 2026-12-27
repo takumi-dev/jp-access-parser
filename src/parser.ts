@@ -22,22 +22,33 @@ export interface ParseOptions {
 const defaults: Record<string, TravelMode> = {
   徒歩: 'walk',
   歩き: 'walk',
+  歩いて: 'walk',
   歩: 'walk',
   停歩: 'walk',
   バス: 'bus',
+  路線バス: 'bus',
+  送迎バス: 'bus',
+  シャトルバス: 'bus',
   車: 'car',
   自動車: 'car',
+  自家用車: 'car',
+  お車: 'car',
+  クルマ: 'car',
   自転車: 'bicycle',
   タクシー: 'taxi',
 };
 function splitName(text: string) {
   const quoted = text.match(/^(.*?)[「『"【](.+?)[」』"】]$/u);
+  // 駅名だけでも事業者名や路線の末尾に見える表記がある。
+  if (/^(?:九州鉄道記念館|神鉄道場|日本ライン今渡|六甲ケーブル下)$/u.test(text))
+    return { station: text, line: null };
   const parts =
     quoted ??
-    text.match(/^(.+?線)\s*(.+)$/iu) ??
-    text.match(/^(.+?(?:鉄道|電鉄|メトロ))\s*(.+)$/iu) ??
-    text.match(/^(JR)\s+(.+)$/iu) ??
-    text.match(/^(.+?)\s+(\S+)$/u);
+    // 「3号線鶴舞線」「1号線(御堂筋線)」は末尾まで路線名。「西線6条」は駅名。
+    text.match(/^(.+線\)?)(?!\d+条)(.+)$/u) ??
+    text.match(/^(.+)\s+(\S+)$/u) ??
+    text.match(/^(ケーブルカー|.+(?:ライン|ライナー|ケーブルカー|ケーブル|鋼索鉄道))(.+)$/u) ??
+    text.match(/^(.+?(?:鉄道|電鉄|メトロ))(.+)$/u);
   return parts
     ? { station: parts[2].trim(), line: parts[1].trim() || null }
     : { station: text.trim(), line: null };
@@ -50,29 +61,44 @@ export function parseAccess(
   const tokens = Object.keys(modes)
     .filter(Boolean)
     .sort((a, b) => b.length - a.length)
-    .map((t) => t.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))
+    // 「電車」「乗車」「下車」の末尾だけを自動車として拾わない。
+    .map((t) => t === '車'
+      ? '(?<![電列乗下停駐発降])車'
+      : t.replace(/[.*+?^$()|[\]\\]/g, '\\$&'))
     .join('|');
+  const approx = '約|およそ|おおよそ';
+  const hours = String.raw`(?<hours>\d+)\s*時間(?:\s*(?<half>半)|\s*(?<rest>\d+)\s*分)?`;
+  const minuteRange = String.raw`(?<min>\d+)\s*(?:(?:分\s*)?(?:[-〜~–—]|から)\s*(?<max>\d+)\s*)?分`;
+  // 時間が先に来る場合は「約5分（徒歩）」のように手段が明示されたときだけ読む。
+  const timeFirst = String.raw`(?<![\d.,])(?:(?<leading>${approx})\s*)?(?<count>\d+)\s*分\s*\(\s*(?<trailing>${tokens})\s*\)`;
   const leg = new RegExp(
-    '(' +
-      tokens +
-      ')\\s*(?:で|にて)?\\s*(約)?\\s*(\\d+)\\s*(?:分?\\s*[-〜~–]\\s*(\\d+))?\\s*分',
+    String.raw`(?:(?<before>${approx})\s*)?(?<mode>${tokens})` +
+    String.raw`(?:\s*(?:で|にて|利用|に?乗車|:))?(?:\s*(?<about>${approx}))?\s*` +
+    `(?:${hours}|${minuteRange})(?<qualifier>程度|ほど|前後|くらい|ぐらい)?|${timeFirst}`,
     'gu',
   );
-  // A stop like 「駅前通り」 belongs to the bus leg, not a new route.
-  const afterStation = String.raw`(?=\s|より|から|(?:東|西|南|北|中央)口|${tokens}|$|[、,・:/])`;
-  const stationPrefix = new RegExp('^(.+?)駅' + afterStation, 'u');
+  // 停留所「駅前通り」や駅名中の「駅東口」「駅・エスタ前」で区切らない。
+  const exit = String.raw`(?:[東西南北]|中央|[東西][南北]|[南北][東西]|新[東西南北])(?:口|改札)|[第A-Za-zＡ-Ｚａ-ｚ]?[0-9０-９]+(?:番)?(?:出口|口)|出口|改札`;
+  const location = String.raw`直結|すぐ|そば|前(?=から|より|すぐ|\s|$)`;
+  const afterStation = String.raw`(?=\s|より|から|発|下車|にて|[0-9０-９]+分[（(]|${location}|${exit}|${approx}|${tokens}|ﾊﾞｽ|ﾀｸｼｰ|$|[、,・:：/→⇒(（])`;
+  const closing = '[」』"】”＂｣]';
+  const stationPrefix = new RegExp(
+    String.raw`^(.+?)駅(?![東西南北]口${closing}?駅|・[^、,。/\s]+駅)(${closing}(?!駅))?` + afterStation, 'u',
+  );
   const separator = new RegExp(
-    String.raw`[\n\r;；]+|[／/、,，。]\s*(?=[^／/、,，。\n\r;；]{1,70}駅[」』"】]?${afterStation})`,
+    String.raw`[\n\r;；]+|[／/、,，。]\s*(?=[^／/、,，。\n\r;；]{1,70}駅${closing}?(?!\s*(?:下車|で下車|バス停))${afterStation})`,
     'u',
   );
   const result: Access[] = [];
   for (const chunk of input.split(separator)) {
     const raw = chunk.trim();
     if (!raw) continue;
-    // Normalize both 「渋谷駅」 and 「渋谷」駅, preserving the original in raw.
-    const text = raw.normalize('NFKC').replace(/駅([」』"】])(?!駅)/gu, '$1駅');
-    const m = text.match(stationPrefix);
-    const prefix = m?.[1].trim() ?? '';
+    const text = raw.normalize('NFKC').replace(/[“”]/gu, '"');
+    const match = text.match(stationPrefix);
+    // 先に移動時間があれば後続の駅は降車地点。停留所の引用符も原文の位置に残す。
+    const m = match && !/\d\s*(?:分|時間)/u.test(match[1]) ? match : null;
+    // 「渋谷駅」と「渋谷」駅の両方を splitName に渡せる形にそろえる。
+    const prefix = m ? (m[1] + (m[2] ?? '')).trim() : '';
     const named = prefix
       ? (options.splitName?.(prefix) ?? splitName(prefix))
       : null;
@@ -81,23 +107,27 @@ export function parseAccess(
       unparsed: string[] = [];
     function note(value: string) {
       const v = value
-        .replace(/^(?:より|から)?[\s・/、,:]*/u, '')
-        .replace(/[\s・/、,:]+$/u, '');
+        .trim()
+        .replace(/^(?:より|から)?[\s・/、,:→⇒+]*/u, '')
+        .replace(/[\s・/、,:→⇒+。]+$/u, '');
       if (v) unparsed.push(v);
     }
     let start = 0;
     for (const hit of rest.matchAll(leg)) {
       note(rest.slice(start, hit.index));
-      const minutes = Number(hit[3]),
-        maxMinutes = Number(hit[4] ?? hit[3]);
-      if (!Number.isSafeInteger(maxMinutes) || maxMinutes < minutes)
+      const g = hit.groups!;
+      const minutes = g.hours
+        ? Number(g.hours) * 60 + (g.half ? 30 : Number(g.rest ?? 0))
+        : Number(g.min ?? g.count);
+      const maxMinutes = Number(g.max ?? minutes);
+      if (!Number.isSafeInteger(maxMinutes) || maxMinutes < minutes || Number(g.rest ?? 0) >= 60)
         unparsed.push(hit[0]);
       else
         legs.push({
-          mode: modes[hit[1]],
+          mode: modes[g.mode ?? g.trailing],
           minutes,
           maxMinutes,
-          approximate: !!hit[2],
+          approximate: !!(g.before || g.about || g.qualifier || g.leading),
           raw: hit[0],
         });
       start = hit.index! + hit[0].length;
