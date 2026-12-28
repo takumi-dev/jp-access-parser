@@ -5,7 +5,7 @@
   "devDependencies": {
     "typescript": "5.9.3"
   },
-  "description": "Parse Japanese station access descriptions into travel legs — offline, no API keys.",
+  "description": "日本語の交通案内から駅名・路線・移動手段・所要時間を抽出 / Parse Japanese station access descriptions into travel legs — offline, no API keys.",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
