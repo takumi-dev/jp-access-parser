@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import { parseAccess } from '../dist/index.js';
 
 // Fictional access times, not quotations from individual property listings.
@@ -27,4 +28,10 @@ test('multiple quoted origins but not bus stops',()=>{
   for (const input of ['公園「中央広場」徒歩5分','「正面入口」徒歩3分','バス9分「駅前広場」下車徒歩4分']) {
     assert.equal(parseAccess(input)[0].station,null,input);
   }
+});
+
+test('CommonJS consumer exports the same parser as ESM', () => {
+  const cjs = createRequire(import.meta.url)('jp-access-parser');
+  const input = 'JR中央線「高円寺」徒歩7分';
+  assert.deepEqual(cjs.parseAccess(input), parseAccess(input));
 });
