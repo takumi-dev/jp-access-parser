@@ -74,7 +74,13 @@ function parseAccess(input, options = {}) {
     const afterStation = String.raw `(?=\s|より|から|発|下車|にて|[0-9０-９]+分[（(]|${location}|${exit}|${approx}|${tokens}|ﾊﾞｽ|ﾀｸｼｰ|$|[、,・:：/→⇒(（])`;
     const closing = '[」』"】”＂｣]';
     const stationPrefix = new RegExp(String.raw `^(.+?)駅(?![東西南北]口${closing}?駅|・[^、,。/\s]+駅)(${closing}(?!駅))?` + afterStation, 'u');
-    const separator = new RegExp(String.raw `[\n\r;；]+|[／/、,，。]\s*(?=[^／/、,，。\n\r;；]{1,70}駅${closing}?(?!\s*(?:下車|で下車|バス停))${afterStation})`, 'u');
+    // Property listings frequently quote the station name without an 駅 suffix.
+    // Only infer a station when an explicitly rail-like label precedes the quote;
+    // a quoted bus stop, venue, or fragment without a line remains unparsed.
+    const railLabel = String.raw `(?:(?![^「『"【“＂｢（(\n\r;/／、,，。]{0,70}(?:バス|停留所|乗車|下車|\d+分))[^「『"【“＂｢（(\n\r;/／、,，。]{0,70}(?:線|ライン|ライナー|モノレール|鉄道|電鉄|メトロ|ケーブルカー|ケーブル)(?:[（(][^（）()\n]{1,20}[）)])?|(?:JR|ＪＲ|京王|東急|京成|京急|小田急|東武|西武|相鉄|阪急|阪神|近鉄|南海|都営|ゆりかもめ|つくばエクスプレス))\s*`;
+    const quotedStation = String.raw `(?:「[^「」\n\r]{1,50}」|『[^『』\n\r]{1,50}』|"[^"\n\r]{1,50}"|“[^”\n\r]{1,50}”|＂[^＂\n\r]{1,50}＂|｢[^｣\n\r]{1,50}｣|【[^】\n\r]{1,50}】|[（(][^（）()\n\r]{1,50}[）)])`;
+    const quotedRail = new RegExp(`^(${railLabel})(${quotedStation})${afterStation}`, 'u');
+    const separator = new RegExp(String.raw `[\n\r;；]+|[／/、,，。]\s*(?=(?:[^／/、,，。\n\r;；]{1,70}駅${closing}?|${railLabel}${quotedStation})(?!\s*(?:下車|で下車|バス停))${afterStation})`, 'u');
     const result = [];
     for (const chunk of input.split(separator)) {
         const raw = chunk.trim();
@@ -83,13 +89,20 @@ function parseAccess(input, options = {}) {
         const text = raw.normalize('NFKC').replace(/[“”]/gu, '"');
         const match = text.match(stationPrefix);
         // 先に移動時間があれば後続の駅は降車地点。停留所の引用符も原文の位置に残す。
-        const m = match && !/\d\s*(?:分|時間)/u.test(match[1]) ? match : null;
+        let m = match && !/\d\s*(?:分|時間)/u.test(match[1]) ? match : null;
+        // The old 駅 prefix may stop inside a quoted name such as 「駅東口」.
+        // Prefer a complete explicit quoted name over a truncated prefix.
+        const explicitMatch = text.match(quotedRail);
+        if (m && explicitMatch && explicitMatch[0].length > m[0].length)
+            m = null;
         // 「渋谷駅」と「渋谷」駅の両方を splitName に渡せる形にそろえる。
         const prefix = m ? (m[1] + (m[2] ?? '')).trim() : '';
+        const q = !m ? explicitMatch : null;
+        const explicit = q ? { line: q[1].trim(), station: q[2].slice(1, -1).trim() } : null;
         const named = prefix
             ? (options.splitName?.(prefix) ?? splitName(prefix))
-            : null;
-        const rest = text.slice(m?.[0].length ?? 0);
+            : explicit?.station ? (options.splitName?.(q[0].trim()) ?? explicit) : null;
+        const rest = text.slice(m?.[0].length ?? q?.[0].length ?? 0);
         const legs = [], unparsed = [];
         function note(value) {
             const v = value

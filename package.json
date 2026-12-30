@@ -1,6 +1,6 @@
 {
   "name": "jp-access-parser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "devDependencies": {
     "typescript": "5.9.3"
@@ -35,7 +35,8 @@
     "dist",
     "NOTICE.md",
     "README.en.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.json --module commonjs --moduleResolution node --outDir dist/cjs && node -e \"require('node:fs').writeFileSync('dist/cjs/package.json', JSON.stringify({type:'commonjs'}) + '\\n')\"",

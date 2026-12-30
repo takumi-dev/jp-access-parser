@@ -2,7 +2,13 @@
 
 Turn Japanese directions into separate routes, stations and timed legs for search or comparison. Works offline in TypeScript with no API key or runtime dependencies.
 
-[日本語](README.md) · [Demo](docs/index.html) · [Example](example/main.ts) · [Data](NOTICE.md)
+[日本語](README.md) · [Demo](docs/index.html) · [Example](example/main.ts) · [Data](NOTICE.md) · [Changelog](CHANGELOG.md)
+
+## What you can build
+
+- **Find homes within a ten-minute walk.** Extract station names and walking times to filter listings for routes that only involve walking.
+- **Compare ways to reach a venue.** Separate routes by departure station and compare travel modes and durations.
+- **Review imported text.** Show unparsed fragments such as exit names alongside the original directions for manual review.
 
 ## Example · Separate the bus ride from the walk in a property listing
 
@@ -14,11 +20,15 @@ Check the duration of each walking or bus leg. Select **スマホ幅の要約を
 
 ## Quick start
 
-Open docs/index.html directly in a browser. Download the package archive from [GitHub Releases](https://github.com/takumi-dev/jp-access-parser/releases), or build it from source with `npm ci` and `npm pack`, then install the archive from your application.
+Open [the demo](docs/index.html) directly in a browser, or install the package in your application.
 
 ```sh
-npm install /path/to/jp-access-parser-0.1.0.tgz
+npm install jp-access-parser
 ```
+
+CommonJS projects can use `const { parseAccess } = require("jp-access-parser");`.
+
+The parser also handles quoted station names without a trailing 駅, such as `JR中央線「高円寺」徒歩7分`, and preserves multiple bus legs. Unidentified stations are not guessed; inspect the original and unparsed text for exit or bus-stop names.
 
 Keep each leg in the listing so a bus ride and a walk are displayed separately. The word 下車 remains in `unparsed`, so keep `route.raw` available for review.
 
